@@ -111,7 +111,7 @@ interface DemoPlaceEntry {
 
 const DEMO_PLACES: DemoPlaceEntry[] = [
   {
-    patterns: [/on[iy][eo]n/i, /어니언/],
+    patterns: [/\bon[iy][eo]n\b/i, /어니언/],
     koreanName: "어니언 성수",
     englishName: "Cafe Onion Seongsu",
     koreanArea: "성수동",
@@ -121,7 +121,7 @@ const DEMO_PLACES: DemoPlaceEntry[] = [
     lng: 127.055988,
   },
   {
-    patterns: [/meikats?u/i, /maykats?u/i, /메이카츠/],
+    patterns: [/\bmeikats?u\b/i, /\bmaykats?u\b/i, /메이카츠/],
     koreanName: "메이카츠 강남",
     englishName: "Meikatsu Gangnam",
     koreanArea: "강남역",
@@ -131,7 +131,11 @@ const DEMO_PLACES: DemoPlaceEntry[] = [
     lng: 127.02819,
   },
   {
-    patterns: [/london\s*bag(?:el|le)/i, /bag(?:el|le)\s*anguk/i, /런던베이글/],
+    patterns: [
+      /\blondon\s*bag(?:el|le)\b/i,
+      /\bbag(?:el|le)\s*anguk\b/i,
+      /런던베이글/,
+    ],
     koreanName: "런던베이글뮤지엄 안국",
     englishName: "London Bagel Museum Anguk",
     koreanArea: "안국",
@@ -139,50 +143,6 @@ const DEMO_PLACES: DemoPlaceEntry[] = [
     searchQuery: "런던베이글뮤지엄 안국",
     lat: 37.579178,
     lng: 126.986167,
-  },
-  {
-    patterns: [/my[eu]o?ngdong\s*(?:kyoja|gyoza)/i, /\bkyoja\b/i, /명동교자/],
-    koreanName: "명동교자 본점",
-    englishName: "Myeongdong Kyoja Main",
-    koreanArea: "명동",
-    englishArea: "Myeong-dong",
-    searchQuery: "명동교자 본점",
-    lat: 37.562527,
-    lng: 126.985609,
-  },
-  {
-    patterns: [/[gk]wangjang/i, /bindaetteok/i, /광장시장/],
-    koreanName: "광장시장",
-    englishName: "Gwangjang Market",
-    koreanArea: "종로5가",
-    englishArea: "Jongno",
-    searchQuery: "광장시장",
-    lat: 37.570048,
-    lng: 126.999604,
-  },
-  {
-    patterns: [/nudake/i, /누데이크/],
-    koreanName: "누데이크 성수",
-    englishName: "Nudake Seongsu",
-    koreanArea: "성수동",
-    englishArea: "Seongsu-dong",
-    searchQuery: "누데이크 성수",
-  },
-  {
-    patterns: [/tosokchon/i, /토속촌/],
-    koreanName: "토속촌 삼계탕",
-    englishName: "Tosokchon Samgyetang",
-    koreanArea: "경복궁",
-    englishArea: "Gyeongbokgung",
-    searchQuery: "토속촌 삼계탕",
-  },
-  {
-    patterns: [/coex|starfield\s*library|별마당|코엑스/i],
-    koreanName: "코엑스 별마당 도서관",
-    englishName: "Starfield Library COEX",
-    koreanArea: "삼성동",
-    englishArea: "Samseong-dong",
-    searchQuery: "코엑스 별마당 도서관",
   },
 ];
 
@@ -208,46 +168,25 @@ const NEIGHBORHOOD_HINTS: Array<{
   { pattern: /jeju|제주/i, koreanArea: "제주", englishArea: "Jeju" },
 ];
 
-const KEYWORD_TRANSLATIONS: Array<{ pattern: RegExp; ko: string }> = [
-  { pattern: /\bcafe\b|\bcoffee\b/gi, ko: "카페" },
-  { pattern: /\bbbq\b/gi, ko: "고기집" },
-  { pattern: /\bkatsu\b|\btonkatsu\b/gi, ko: "돈카츠" },
-  { pattern: /\bbagel\b|\bbagle\b/gi, ko: "베이글" },
-  { pattern: /\bbakery\b/gi, ko: "베이커리" },
-  { pattern: /\bramen\b/gi, ko: "라멘" },
-  { pattern: /\bmarket\b/gi, ko: "시장" },
-  { pattern: /\bchicken\b/gi, ko: "치킨" },
-];
-
-function toTitleCase(input: string): string {
-  return input
-    .trim()
-    .replace(/\s+/g, " ")
-    .split(" ")
-    .map((word) =>
-      word.length > 0 ? word[0].toUpperCase() + word.slice(1).toLowerCase() : ""
-    )
-    .join(" ");
-}
-
 /**
- * Strips conversational voice-search prefixes, connectors, and polite suffixes
- * so spoken queries like "Take me to Onion in Seongsu" or "Where is Meikatsu Gangnam?"
- * cleanly resolve to the target Korean place and neighborhood.
+ * Strips conversational voice-search prefixes when a query is spoken as a sentence
+ * (e.g. "Take me to Onion in Seongsu" -> "Onion Seongsu"), while preserving
+ * directly typed place names and keywords verbatim.
  */
 export function extractCorePlaceQuery(rawInput: string): string {
-  let text = rawInput
-    .trim()
-    .replace(/[?!.,;]+$/g, "")
-    .replace(/\s+/g, " ");
+  const normalized = rawInput.trim().replace(/\s+/g, " ");
+  if (!normalized) return "";
+
+  let text = normalized.replace(/[?!.,;]+$/g, "").trim();
 
   const leadInPatterns = [
     /^(?:hey|hi|hello|okay|ok|um|uh)\s*,?\s+/i,
     /^(?:can you|could you|would you|will you|please)\s+/i,
     /^(?:take me to|bring me to|navigate to|directions to|route to|guide me to|get me to|go to|head to|walk to)\s+(?:the\s+)?/i,
-    /^(?:where is|where's|wheres|how do i get to|how to get to|i'm looking for|im looking for|i am looking for|looking for|i want to go to|i wanna go to|i want to visit|let's go to|lets go to|show me|find me|search for|look up|find|search|open)\s+(?:the\s+)?/i,
+    /^(?:where is|where's|wheres|how do i get to|how to get to|i'm looking for|im looking for|i am looking for|looking for|i want to go to|i wanna go to|i want to visit|let's go to|lets go to|show me|find me|search for|look up)\s+(?:the\s+)?/i,
   ];
 
+  let matchedSpokenPrefix = false;
   let changed = true;
   while (changed) {
     changed = false;
@@ -256,26 +195,28 @@ export function extractCorePlaceQuery(rawInput: string): string {
       if (next && next !== text) {
         text = next;
         changed = true;
+        matchedSpokenPrefix = true;
       }
     }
   }
 
-  // Strip trailing polite / map qualifiers
+  if (!matchedSpokenPrefix) {
+    return normalized;
+  }
+
   text = text
     .replace(
       /\s+(?:on naver map|in naver map|on naver|in south korea|in korea|for me|right now|please|thanks|thank you)$/gi,
       ""
     )
     .replace(/[?!.,;]+$/g, "")
+    .replace(/\s+\b(?:in|at|near|around|by)\s+/gi, " ")
     .trim();
 
-  // Normalize conversational location prepositions ("Onion in Seongsu" -> "Onion Seongsu")
-  text = text.replace(/\s+\b(?:in|at|near|around|by)\s+/gi, " ").trim();
-
-  return text || rawInput.trim();
+  return text || normalized;
 }
 
-function buildPreviewFallbackFromText(rawText: string): {
+export function buildPreviewFallbackFromText(rawText: string): {
   koreanName: string;
   englishName: string;
   area: string;
@@ -289,9 +230,9 @@ function buildPreviewFallbackFromText(rawText: string): {
 } {
   const cleaned = extractCorePlaceQuery(rawText);
 
+  // 1. Only match the 3 predefined quick-try sample chips (strict word boundaries)
   for (const demo of DEMO_PLACES) {
     if (demo.patterns.some((re) => re.test(cleaned))) {
-      // Allow neighborhood override if user typed e.g. "Onion Anguk"
       const customArea = NEIGHBORHOOD_HINTS.find((h) => h.pattern.test(cleaned));
       const koreanArea = customArea ? customArea.koreanArea : demo.koreanArea;
       const englishArea = customArea ? customArea.englishArea : demo.englishArea;
@@ -321,11 +262,13 @@ function buildPreviewFallbackFromText(rawText: string): {
         lat: useCustomBranch ? null : (demo.lat ?? null),
         lng: useCustomBranch ? null : (demo.lng ?? null),
         confidence: "high",
-        note: "Preview result generated locally. Add GEMINI_API_KEY in .env.local for live Gemini resolution.",
+        note: "Preview sample matched. Add GEMINI_API_KEY in .env.local for live AI translation.",
       };
     }
   }
 
+  // 2. For ANY custom user-entered place name or keyword, preserve `cleaned` verbatim
+  //    in both the Result Card title and the Naver Map search query (`nmap://search` & `m.map.naver.com`).
   const matchedArea = NEIGHBORHOOD_HINTS.find((h) => h.pattern.test(cleaned));
   const koreanArea = matchedArea?.koreanArea ?? "";
   const englishArea = matchedArea?.englishArea ?? "South Korea";
@@ -333,36 +276,17 @@ function buildPreviewFallbackFromText(rawText: string): {
     ? `${koreanArea} (${englishArea})`
     : "대한민국 (South Korea)";
 
-  const hasHangul = /[가-힣]/.test(cleaned);
-  let searchQuery = cleaned;
-
-  if (!hasHangul) {
-    let translated = cleaned;
-    for (const item of KEYWORD_TRANSLATIONS) {
-      translated = translated.replace(item.pattern, item.ko);
-    }
-    if (matchedArea) {
-      translated = translated.replace(matchedArea.pattern, "").trim();
-      searchQuery = `${matchedArea.koreanArea} ${translated}`.trim();
-    } else {
-      searchQuery = translated.trim();
-    }
-  }
-
-  const englishName = hasHangul ? cleaned : toTitleCase(cleaned);
-  const koreanName = searchQuery || cleaned;
-
   return {
-    koreanName,
-    englishName,
+    koreanName: cleaned,
+    englishName: cleaned,
     area,
     koreanArea,
     englishArea,
-    searchQuery: koreanName,
+    searchQuery: cleaned,
     lat: null,
     lng: null,
-    confidence: matchedArea || hasHangul ? "medium" : "low",
-    note: "Preview search constructed locally. Add GEMINI_API_KEY in .env.local for live typo-tolerant Korean translation.",
+    confidence: "medium",
+    note: "Preview Mode: Direct Naver Map search ready for your query. Add GEMINI_API_KEY for AI Korean name translation.",
   };
 }
 
@@ -525,51 +449,73 @@ Rules:
 - "confidence": "high" if exact branch/place is clear, "medium" if brand is clear across multiple branches, "low" if approximate phonetic guess.
 - "note": Optional concise 1-sentence tip in English (no em-dashes, e.g., "Multiple branches exist in Seoul. Check the neighborhood in Naver Map."), or "" if none needed.`;
 
-  const response = await ai.models.generateContent({
-    model,
-    contents: prompt,
-    config: {
-      temperature: 0.1,
-      responseMimeType: "application/json",
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          foundPlace: { type: Type.BOOLEAN },
-          koreanName: { type: Type.STRING },
-          englishName: { type: Type.STRING },
-          koreanArea: { type: Type.STRING },
-          englishArea: { type: Type.STRING },
-          area: { type: Type.STRING },
-          searchQuery: { type: Type.STRING },
-          confidence: {
-            type: Type.STRING,
-            enum: ["high", "medium", "low"],
+  try {
+    const response = await ai.models.generateContent({
+      model,
+      contents: prompt,
+      config: {
+        temperature: 0.1,
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            foundPlace: { type: Type.BOOLEAN },
+            koreanName: { type: Type.STRING },
+            englishName: { type: Type.STRING },
+            koreanArea: { type: Type.STRING },
+            englishArea: { type: Type.STRING },
+            area: { type: Type.STRING },
+            searchQuery: { type: Type.STRING },
+            confidence: {
+              type: Type.STRING,
+              enum: ["high", "medium", "low"],
+            },
+            note: { type: Type.STRING },
           },
-          note: { type: Type.STRING },
+          required: [
+            "foundPlace",
+            "koreanName",
+            "englishName",
+            "koreanArea",
+            "englishArea",
+            "area",
+            "searchQuery",
+            "confidence",
+            "note",
+          ],
         },
-        required: [
-          "foundPlace",
-          "koreanName",
-          "englishName",
-          "koreanArea",
-          "englishArea",
-          "area",
-          "searchQuery",
-          "confidence",
-          "note",
-        ],
       },
-    },
-  });
+    });
 
-  const parsed = parseStructuredJson<GeminiPlaceCandidate>(response.text);
-  const normalizedArea = normalizeStructuredArea(parsed);
+    const parsed = parseStructuredJson<GeminiPlaceCandidate>(response.text);
+    const normalizedArea = normalizeStructuredArea(parsed);
 
-  return {
-    ...parsed,
-    ...normalizedArea,
-    isPreviewMode: false,
-  };
+    return {
+      ...parsed,
+      ...normalizedArea,
+      isPreviewMode: false,
+    };
+  } catch (err) {
+    console.warn(
+      "[K-Pin] Gemini live text resolution failed, falling back to dynamic query preview:",
+      err
+    );
+    const preview = buildPreviewFallbackFromText(userQuery);
+    return {
+      foundPlace: true,
+      koreanName: preview.koreanName,
+      englishName: preview.englishName,
+      area: preview.area,
+      koreanArea: preview.koreanArea,
+      englishArea: preview.englishArea,
+      searchQuery: preview.searchQuery,
+      confidence: preview.confidence,
+      note: preview.note,
+      lat: preview.lat,
+      lng: preview.lng,
+      isPreviewMode: true,
+    };
+  }
 }
 
 export async function resolveImagePlaceWithGemini(params: {

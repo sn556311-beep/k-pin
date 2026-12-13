@@ -49,19 +49,21 @@ export function buildNaverAppUrl(place: {
     )}&appname=${appDomain}`;
   }
 
-  const query = place.searchQuery?.trim() || place.koreanName;
+  const query = place.searchQuery?.trim() || place.koreanName.trim();
   return `nmap://search?query=${encodeURIComponent(query)}&appname=${appDomain}`;
 }
 
 /**
- * Builds the Naver Map Mobile/Desktop Web search URL (`Open in Browser`).
+ * Builds the Naver Map Mobile Web search URL (`Open Web`).
  */
 export function buildNaverWebUrl(place: {
   koreanName: string;
   searchQuery: string;
 }): string {
-  const query = place.searchQuery?.trim() || place.koreanName;
-  return `https://map.naver.com/p/search/${encodeURIComponent(query)}`;
+  const query = place.searchQuery?.trim() || place.koreanName.trim();
+  return `https://m.map.naver.com/search2/search.naver?query=${encodeURIComponent(
+    query
+  )}`;
 }
 
 export interface NearbyFoodLinks {
@@ -73,8 +75,8 @@ export interface NearbyFoodLinks {
 }
 
 /**
- * Builds Naver Map App (`nmap://search`) and Web (`map.naver.com/p/search`) links
- * for exploring nearby top-rated food spots (`<area> 맛집`).
+ * Builds Naver Map App (`nmap://search`) and Mobile Web (`m.map.naver.com/search2/search.naver`)
+ * links for exploring nearby top-rated food spots (`<area> 맛집`).
  * If `koreanArea` is empty or generic (e.g., "South Korea" / "대한민국"), gracefully
  * falls back to `fallbackKoreanName` or marks `disabled: true`.
  */
@@ -111,7 +113,7 @@ export function buildNearbyFoodLinks(
 
   return {
     appUrl: `nmap://search?query=${encodedQuery}&appname=${appDomain}`,
-    webUrl: `https://map.naver.com/p/search/${encodedQuery}`,
+    webUrl: `https://m.map.naver.com/search2/search.naver?query=${encodedQuery}`,
     query,
     disabled: false,
     usedFallback,
@@ -119,7 +121,7 @@ export function buildNearbyFoodLinks(
 }
 
 /**
- * Builds a Naver Map web search URL for `{koreanArea} {spotKoreanName}`
+ * Builds a Naver Map Mobile Web search URL for `{koreanArea} {spotKoreanName}`
  * (avoiding duplicate prefixing if `spotKoreanName` already starts with `koreanArea`).
  */
 export function buildNearbySpotMapUrl(
@@ -130,9 +132,13 @@ export function buildNearbySpotMapUrl(
   const cleanSpot = spotKoreanName.trim();
 
   if (!cleanArea || isGenericArea(cleanArea) || cleanSpot.startsWith(cleanArea)) {
-    return `https://map.naver.com/p/search/${encodeURIComponent(cleanSpot)}`;
+    return `https://m.map.naver.com/search2/search.naver?query=${encodeURIComponent(
+      cleanSpot
+    )}`;
   }
 
   const combined = `${cleanArea} ${cleanSpot}`;
-  return `https://map.naver.com/p/search/${encodeURIComponent(combined)}`;
+  return `https://m.map.naver.com/search2/search.naver?query=${encodeURIComponent(
+    combined
+  )}`;
 }

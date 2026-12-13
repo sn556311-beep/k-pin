@@ -112,9 +112,13 @@ export function ResultCard({
 
   const viewAllNaverUrl = !nearbyFood.disabled
     ? nearbyFood.webUrl
-    : `https://map.naver.com/p/search/${encodeURIComponent(
+    : `https://m.map.naver.com/search2/search.naver?query=${encodeURIComponent(
         `${koreanArea || place.koreanName} 맛집 카페`
       )}`;
+
+  const isDirectEchoQuery =
+    place.englishName.trim().toLowerCase() ===
+    place.koreanName.trim().toLowerCase();
 
   const hasExactCoords =
     typeof place.lat === "number" && typeof place.lng === "number";
@@ -231,7 +235,7 @@ export function ResultCard({
       {/* Main Destination Body */}
       <div className="px-4 pt-3.5 pb-3">
         <p className="text-[13.5px] font-medium text-[#9CA3AF]">
-          {place.englishName}
+          {isDirectEchoQuery ? "Direct Naver Map Search" : place.englishName}
         </p>
 
         <div className="mt-1 flex items-start justify-between gap-3">

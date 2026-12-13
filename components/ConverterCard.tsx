@@ -108,6 +108,24 @@ export function isLikelyUrlInput(raw: string): boolean {
   return false;
 }
 
+function buildClientQueryFallback(query: string): ResolvedPlace {
+  const cleaned = query.trim().replace(/\s+/g, " ");
+  return {
+    koreanName: cleaned,
+    englishName: cleaned,
+    area: "대한민국 (South Korea)",
+    koreanArea: "",
+    englishArea: "South Korea",
+    searchQuery: cleaned,
+    lat: null,
+    lng: null,
+    confidence: "medium",
+    note: "Preview Mode: Direct Naver Map search ready for your query.",
+    source: "manual_text",
+    isPreviewMode: true,
+  };
+}
+
 export function ConverterCard({
   onPlaceResolved,
   onNotify,
@@ -350,6 +368,12 @@ export function ConverterCard({
           | ApiErrorResponse;
 
         if (!response.ok) {
+          if (response.status >= 500) {
+            const fallback = buildClientQueryFallback(trimmed);
+            trackConvertSuccess("manual_text");
+            onPlaceResolved(fallback);
+            return;
+          }
           const err = data as ApiErrorResponse;
           setErrorState({
             code: err.code || `HTTP_${response.status}`,
@@ -364,10 +388,9 @@ export function ConverterCard({
         trackConvertSuccess("manual_text");
         onPlaceResolved(resolved);
       } catch {
-        setErrorState({
-          code: "NETWORK_ERROR",
-          message: "Connection interrupted. Check your signal and try again.",
-        });
+        const fallback = buildClientQueryFallback(trimmed);
+        trackConvertSuccess("manual_text");
+        onPlaceResolved(fallback);
       } finally {
         setIsResolving(false);
         setResolvingMode(null);
