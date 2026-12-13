@@ -5,6 +5,7 @@ import {
   AlertCircle,
   ArrowUp,
   ClipboardPaste,
+  Compass,
   Image as ImageIcon,
   Link2,
   Loader2,
@@ -873,22 +874,30 @@ export function ConverterCard({
         </form>
       </div>
 
-      {/* Quick-Try Pills */}
-      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-        <span className="mr-0.5 text-[11px] font-medium uppercase tracking-[0.05em] text-[#6B7280]">
-          Try:
-        </span>
-        {QUICK_TRY_QUERIES.map((sample) => (
-          <button
-            key={sample}
-            type="button"
-            disabled={isResolving}
-            onClick={() => handleQuickTry(sample)}
-            className="inline-flex h-7 items-center rounded-full border border-white/[0.08] bg-[#18191C] px-2.5 text-[12px] font-medium text-[#9CA3AF] transition hover:border-white/[0.18] hover:text-[#F3F4F6] active:scale-[0.99] disabled:opacity-50"
-          >
-            {sample}
-          </button>
-        ))}
+      {/* Explore Nearby · Food, Cafes & Spots (Quick-Try Chips) */}
+      <div className="mt-3 rounded-2xl border border-violet-200/80 bg-gradient-to-b from-violet-50/95 to-white/95 p-3.5 shadow-sm">
+        <div className="flex items-center gap-2">
+          <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-violet-100 text-violet-700">
+            <Compass className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+          </span>
+          <h2 className="text-[13px] font-bold tracking-[-0.01em] text-violet-950">
+            Explore Nearby · Food, Cafes &amp; Spots
+          </h2>
+        </div>
+
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+          {QUICK_TRY_QUERIES.map((sample) => (
+            <button
+              key={sample}
+              type="button"
+              disabled={isResolving}
+              onClick={() => handleQuickTry(sample)}
+              className="inline-flex h-7 items-center rounded-full border border-violet-200 bg-violet-50/80 px-3 text-[12px] font-medium text-violet-900 shadow-sm transition hover:border-violet-300 hover:bg-violet-100 active:scale-[0.99] disabled:opacity-50"
+            >
+              {sample}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* 422 Short-Link Recovery Notice */}

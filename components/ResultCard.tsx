@@ -358,10 +358,10 @@ export function ResultCard({
 
         {/* Prominent Full-Width Explore CTA + Expandable Drawer */}
         <div
-          className={`overflow-hidden rounded-xl border transition ${
+          className={`overflow-hidden rounded-xl border transition shadow-sm ${
             isExploreOpen
-              ? "border-indigo-400/40 bg-[#131417]"
-              : "border-indigo-400/25 hover:border-indigo-400/45"
+              ? "border-violet-300 bg-[#131417]"
+              : "border-violet-200 hover:border-violet-300"
           }`}
         >
           <button
@@ -370,26 +370,28 @@ export function ResultCard({
             onClick={handleToggleExplore}
             className={`flex min-h-[44px] w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left transition active:scale-[0.99] ${
               isExploreOpen
-                ? "bg-gradient-to-r from-indigo-500/[0.15] via-[#1E1F23] to-[#03C75A]/[0.12] text-[#F3F4F6]"
-                : "bg-gradient-to-r from-indigo-500/[0.09] via-[#1E1F23] to-[#03C75A]/[0.08] text-[#F3F4F6]"
+                ? "bg-violet-100 text-violet-950"
+                : "bg-violet-50/95 text-violet-950 hover:bg-violet-100"
             }`}
           >
             <span className="flex min-w-0 items-center gap-2">
-              <Compass
-                className="h-4 w-4 shrink-0 text-indigo-300"
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
-              <span className="truncate text-[13.5px] font-semibold">
+              <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-violet-100 text-violet-700">
+                <Compass
+                  className="h-3.5 w-3.5"
+                  strokeWidth={2}
+                  aria-hidden="true"
+                />
+              </span>
+              <span className="truncate text-[13.5px] font-bold">
                 Explore {displayEnglishArea} · Food, Cafes &amp; Spots
               </span>
             </span>
 
             <ChevronDown
-              className={`h-4 w-4 shrink-0 text-[#9CA3AF] transition-transform duration-200 ${
-                isExploreOpen ? "rotate-180 text-[#F3F4F6]" : ""
+              className={`h-4 w-4 shrink-0 text-violet-700 transition-transform duration-200 ${
+                isExploreOpen ? "rotate-180" : ""
               }`}
-              strokeWidth={1.75}
+              strokeWidth={2}
               aria-hidden="true"
             />
           </button>
