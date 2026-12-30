@@ -1,6 +1,7 @@
 "use client";
 
 import { Sparkles } from "lucide-react";
+import { IMAGE_UPLOAD_ENABLED } from "@/lib/site";
 
 export function Header() {
   return (
@@ -29,8 +30,9 @@ export function Header() {
       </div>
 
       <p className="mt-2.5 text-[14.5px] leading-[1.5] text-[#9CA3AF]">
-        Search Korean places with English typos, paste a Google Maps link, or
-        drop an IG screenshot to open in Naver Map.
+        {IMAGE_UPLOAD_ENABLED
+          ? "Search Korean places with English typos, paste a Google Maps link, or drop an IG screenshot to open in Naver Map."
+          : "Search Korean places with English typos or paste a Google Maps link to open in Naver Map."}
       </p>
     </header>
   );

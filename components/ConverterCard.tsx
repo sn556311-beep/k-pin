@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { compressScreenshot } from "@/lib/image-compress";
 import { trackConvertError, trackConvertSuccess } from "@/lib/analytics";
+import { IMAGE_UPLOAD_ENABLED } from "@/lib/site";
 import type { ApiErrorResponse, ResolvedPlace } from "@/lib/types";
 
 interface ConverterCardProps {
@@ -81,6 +82,10 @@ const QUICK_TRY_QUERIES = [
   "Meikatsu Gangnam",
   "London Bagel Anguk",
 ] as const;
+
+const VOICE_FALLBACK_HINT = IMAGE_UPLOAD_ENABLED
+  ? "Please type or upload a screenshot instead."
+  : "Please type the place name instead.";
 
 export function isLikelyUrlInput(raw: string): boolean {
   const trimmed = raw.trim();
@@ -259,8 +264,10 @@ export function ConverterCard({
     [sendCompressedImage]
   );
 
-  // Global Ctrl+V / Cmd+V clipboard image paste support
+  // Global Ctrl+V / Cmd+V clipboard image paste support (only when image upload is enabled)
   useEffect(() => {
+    if (!IMAGE_UPLOAD_ENABLED) return;
+
     const handleWindowPaste = (event: ClipboardEvent) => {
       if (isResolving) return;
       const items = event.clipboardData?.items;
@@ -416,7 +423,8 @@ export function ConverterCard({
       setErrorState({
         code: "SPEECH_UNSUPPORTED",
         message:
-          "Voice search isn't supported in this browser. Please type or upload a screenshot instead.",
+          "Voice search isn't supported in this browser. " +
+          VOICE_FALLBACK_HINT,
       });
       return;
     }
@@ -481,8 +489,7 @@ export function ConverterCard({
       ) {
         setErrorState({
           code: "MIC_PERMISSION_DENIED",
-          message:
-            "Microphone access denied. Please type or upload a screenshot instead.",
+          message: "Microphone access denied. " + VOICE_FALLBACK_HINT,
         });
         return;
       }
@@ -500,15 +507,14 @@ export function ConverterCard({
         setErrorState({
           code: "NO_MICROPHONE",
           message:
-            "No microphone found on this device. Please type or upload a screenshot instead.",
+            "No microphone found on this device. " + VOICE_FALLBACK_HINT,
         });
         return;
       }
 
       setErrorState({
         code: "VOICE_SEARCH_FAILED",
-        message:
-          "Voice recognition interrupted. Please type or upload a screenshot instead.",
+        message: "Voice recognition interrupted. " + VOICE_FALLBACK_HINT,
       });
     };
 
@@ -538,8 +544,7 @@ export function ConverterCard({
       setIsListening(false);
       setErrorState({
         code: "MIC_START_FAILED",
-        message:
-          "Microphone access denied. Please type or upload a screenshot instead.",
+        message: "Microphone access denied. " + VOICE_FALLBACK_HINT,
       });
     }
   };
@@ -564,7 +569,7 @@ export function ConverterCard({
 
   const handlePasteButton = async () => {
     try {
-      if (navigator.clipboard?.read) {
+      if (IMAGE_UPLOAD_ENABLED && navigator.clipboard?.read) {
         try {
           const clipboardItems = await navigator.clipboard.read();
           for (const item of clipboardItems) {
@@ -613,6 +618,7 @@ export function ConverterCard({
   const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setIsDragging(false);
+    if (!IMAGE_UPLOAD_ENABLED) return;
     const file = e.dataTransfer.files?.[0];
     if (file && file.type.startsWith("image/")) {
       void processScreenshotFile(file);
@@ -624,23 +630,29 @@ export function ConverterCard({
 
   return (
     <section aria-label="Search or convert Korean place">
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="image/*"
-        onChange={handleFileChange}
-        className="sr-only"
-        aria-label="Upload Instagram or Map screenshot"
-      />
+      {IMAGE_UPLOAD_ENABLED && (
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          onChange={handleFileChange}
+          className="sr-only"
+          aria-label="Upload Instagram or Map screenshot"
+        />
+      )}
 
       {/* Gemini-Inspired Unified AI Prompt Bar */}
       <div
-        onDragOver={(e) => {
-          e.preventDefault();
-          setIsDragging(true);
-        }}
-        onDragLeave={() => setIsDragging(false)}
-        onDrop={handleDrop}
+        {...(IMAGE_UPLOAD_ENABLED
+          ? {
+              onDragOver: (e: React.DragEvent<HTMLDivElement>) => {
+                e.preventDefault();
+                setIsDragging(true);
+              },
+              onDragLeave: () => setIsDragging(false),
+              onDrop: handleDrop,
+            }
+          : {})}
         className={`rounded-[22px] border bg-[#1E1F23] p-3 transition-all duration-200 focus-within:border-indigo-400/35 focus-within:shadow-prompt ${
           isDragging
             ? "border-[#03C75A]/60 bg-[#22242A] shadow-prompt"
@@ -651,7 +663,7 @@ export function ConverterCard({
       >
         <form onSubmit={handleFormSubmit}>
           {/* Screenshot Preview Attachment Strip */}
-          {previewUrl && (
+          {IMAGE_UPLOAD_ENABLED && previewUrl && (
             <div className="mb-2.5 flex items-center justify-between gap-2.5 rounded-xl border border-white/[0.08] bg-[#18191C] px-2.5 py-2">
               <div className="flex min-w-0 items-center gap-2.5">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -742,19 +754,21 @@ export function ConverterCard({
           {/* Prompt Bar Bottom Action Toolbar */}
           <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-white/[0.06] pt-2.5">
             <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                disabled={isResolving}
-                onClick={() => fileInputRef.current?.click()}
-                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#18191C] px-3 text-[12px] font-medium text-[#F3F4F6] transition hover:border-white/[0.16] hover:bg-white/[0.06] active:scale-[0.99] disabled:opacity-50"
-              >
-                <Plus
-                  className="h-3.5 w-3.5 text-indigo-400"
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-                <span>Upload Screenshot</span>
-              </button>
+              {IMAGE_UPLOAD_ENABLED && (
+                <button
+                  type="button"
+                  disabled={isResolving}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#18191C] px-3 text-[12px] font-medium text-[#F3F4F6] transition hover:border-white/[0.16] hover:bg-white/[0.06] active:scale-[0.99] disabled:opacity-50"
+                >
+                  <Plus
+                    className="h-3.5 w-3.5 text-indigo-400"
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  />
+                  <span>Upload Screenshot</span>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -917,8 +931,9 @@ export function ConverterCard({
                 {errorState.message}
               </p>
               <p className="mt-0.5 text-[12.5px] leading-relaxed text-[#9CA3AF]">
-                Shortened Google links sometimes block previews. Type or speak
-                the place name directly above, or upload a screenshot.
+                {IMAGE_UPLOAD_ENABLED
+                  ? "Shortened Google links sometimes block previews. Type or speak the place name directly above, or upload a screenshot."
+                  : "Shortened Google links sometimes block previews. Type or speak the place name directly above."}
               </p>
             </div>
           </div>
@@ -940,20 +955,22 @@ export function ConverterCard({
               <span>Type place name</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                setErrorState(null);
-                fileInputRef.current?.click();
-              }}
-              className="inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#1E1F23] px-3 text-[12.5px] font-medium text-[#F3F4F6] transition hover:bg-white/[0.08] active:scale-[0.99]"
-            >
-              <ImageIcon
-                className="h-3.5 w-3.5 text-[#9CA3AF]"
-                strokeWidth={1.75}
-              />
-              <span>Upload Screenshot</span>
-            </button>
+            {IMAGE_UPLOAD_ENABLED && (
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorState(null);
+                  fileInputRef.current?.click();
+                }}
+                className="inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#1E1F23] px-3 text-[12.5px] font-medium text-[#F3F4F6] transition hover:bg-white/[0.08] active:scale-[0.99]"
+              >
+                <ImageIcon
+                  className="h-3.5 w-3.5 text-[#9CA3AF]"
+                  strokeWidth={1.75}
+                />
+                <span>Upload Screenshot</span>
+              </button>
+            )}
           </div>
         </div>
       )}

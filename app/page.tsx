@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { Header } from "@/components/Header";
 import { ConverterCard } from "@/components/ConverterCard";
 import { ResultCard } from "@/components/ResultCard";
@@ -137,7 +138,24 @@ export default function HomePage() {
         </main>
 
         <footer className="mt-auto border-t border-white/[0.08] pt-4 text-center text-[11px] tracking-wide text-[#6B7280]">
-          K-Pin · Independent travel utility · Not affiliated with NAVER Corp.
+          <p>K-Pin · Independent travel utility · Not affiliated with NAVER Corp.</p>
+          <nav
+            aria-label="Legal"
+            className="mt-1.5 flex items-center justify-center gap-2.5"
+          >
+            <Link
+              href="/privacy"
+              className="transition hover:text-[#F3F4F6]"
+            >
+              Privacy Policy
+            </Link>
+            <span aria-hidden="true" className="text-white/15">
+              ·
+            </span>
+            <Link href="/terms" className="transition hover:text-[#F3F4F6]">
+              Terms of Service
+            </Link>
+          </nav>
         </footer>
 
         {toastMessage && (
