@@ -71,6 +71,7 @@ export function createSavedPin(place: ResolvedPlace): SavedPin {
     searchQuery: place.searchQuery,
     lat: typeof place.lat === "number" && Number.isFinite(place.lat) ? place.lat : null,
     lng: typeof place.lng === "number" && Number.isFinite(place.lng) ? place.lng : null,
+    ...(place.roadAddress ? { roadAddress: place.roadAddress } : {}),
     memo: "",
     createdAt: new Date().toISOString(),
   };

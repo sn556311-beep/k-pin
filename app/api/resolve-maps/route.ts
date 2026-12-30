@@ -4,6 +4,7 @@ import {
   resolveGoogleMapsLink,
   validateGoogleMapsInputUrl,
 } from "@/lib/maps-parser";
+import { resolvePlaceWithKakaoLocal } from "@/lib/kakao-local";
 import { normalizeMapsPlaceWithGemini } from "@/lib/gemini";
 import type { ApiErrorResponse, ResolvedPlace } from "@/lib/types";
 
@@ -63,7 +64,8 @@ export async function POST(request: Request) {
     );
   }
 
-  // Follow redirects (6s AbortController timeout + mobile User-Agent) & parse place/coords
+  // Follow redirects manually (per-hop SSRF + Google-only validation, 6s overall
+  // timeout, max 6 hops) and parse place name / coordinates from the final URL
   const extracted = await resolveGoogleMapsLink(validation.url);
   if (!extracted) {
     return NextResponse.json<ApiErrorResponse>(
@@ -75,6 +77,39 @@ export async function POST(request: Request) {
     );
   }
 
+  // 1) Kakao Local API (Korean name + road address) when KAKAO_REST_API_KEY is set.
+  //    Returns null when the key is missing or nothing matched -> existing flow below.
+  try {
+    const kakao = await resolvePlaceWithKakaoLocal({
+      query: extracted.placeName,
+      lat: extracted.lat,
+      lng: extracted.lng,
+    });
+
+    if (kakao) {
+      const payload: ResolvedPlace = {
+        koreanName: kakao.koreanName,
+        englishName: kakao.englishName,
+        area: kakao.area,
+        koreanArea: kakao.koreanArea,
+        englishArea: kakao.englishArea,
+        searchQuery: kakao.searchQuery,
+        lat: kakao.lat ?? extracted.lat,
+        lng: kakao.lng ?? extracted.lng,
+        roadAddress: kakao.roadAddress,
+        confidence: kakao.confidence,
+        note: kakao.note,
+        source: "google_maps",
+        isPreviewMode: false,
+      };
+
+      return NextResponse.json<ResolvedPlace>(payload, { status: 200 });
+    }
+  } catch (error) {
+    console.warn("[K-Pin /api/resolve-maps] Kakao Local lookup failed:", error);
+  }
+
+  // 2) Fallback: Gemini normalization, or Preview Mode when GEMINI_API_KEY is unset.
   try {
     const normalized = await normalizeMapsPlaceWithGemini({
       extractedName: extracted.placeName,

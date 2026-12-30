@@ -293,6 +293,16 @@ export function ResultCard({
           )}
         </div>
 
+        {/* Korean Road Address from Kakao Local */}
+        {place.roadAddress && (
+          <p className="mt-2.5 rounded-xl border border-white/[0.06] bg-[#131417] px-3 py-2 text-[12px] leading-relaxed text-[#9CA3AF]">
+            <span className="text-[#6B7280]">Road address · </span>
+            <span className="font-medium text-[#F3F4F6]">
+              {place.roadAddress}
+            </span>
+          </p>
+        )}
+
         {/* Optional Note */}
         {place.note && (
           <p className="mt-2.5 rounded-xl border border-white/[0.06] bg-[#131417] px-3 py-2 text-[12px] leading-relaxed text-[#9CA3AF]">

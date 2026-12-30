@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { resolveTextPlaceWithGemini } from "@/lib/gemini";
+import { extractCorePlaceQuery, resolveTextPlaceWithGemini } from "@/lib/gemini";
+import { resolvePlaceWithKakaoLocal } from "@/lib/kakao-local";
 import type { ApiErrorResponse, ResolvedPlace } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -48,6 +49,37 @@ export async function POST(request: Request) {
     );
   }
 
+  // 1) Kakao Local API lookup (Korean name + road address) when KAKAO_REST_API_KEY is set.
+  //    English-only queries with 0 Kakao results fall back to OSM Nominatim inside
+  //    resolvePlaceWithKakaoLocal. Returns null when the key is missing -> existing flow.
+  try {
+    const coreQuery = extractCorePlaceQuery(query) || query;
+    const kakao = await resolvePlaceWithKakaoLocal({ query: coreQuery });
+
+    if (kakao) {
+      const payload: ResolvedPlace = {
+        koreanName: kakao.koreanName,
+        englishName: kakao.englishName,
+        area: kakao.area,
+        koreanArea: kakao.koreanArea,
+        englishArea: kakao.englishArea,
+        searchQuery: kakao.searchQuery,
+        lat: kakao.lat,
+        lng: kakao.lng,
+        roadAddress: kakao.roadAddress,
+        confidence: kakao.confidence,
+        note: kakao.note,
+        source: "manual_text",
+        isPreviewMode: false,
+      };
+
+      return NextResponse.json<ResolvedPlace>(payload, { status: 200 });
+    }
+  } catch (error) {
+    console.warn("[K-Pin /api/resolve-text] Kakao Local lookup failed:", error);
+  }
+
+  // 2) Fallback: Gemini typo-tolerant resolution, or Preview Mode fallback.
   try {
     const candidate = await resolveTextPlaceWithGemini(query);
 
