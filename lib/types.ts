@@ -11,6 +11,8 @@ export interface ResolvedPlace {
   searchQuery: string;
   lat: number | null;
   lng: number | null;
+  /** Korean road-name address (도로명 주소), when matched via Kakao Local. */
+  roadAddress?: string;
   confidence?: ConfidenceLevel;
   note?: string;
   source?: ConvertSource;
@@ -45,6 +47,7 @@ export interface SavedPin {
   searchQuery: string;
   lat: number | null;
   lng: number | null;
+  roadAddress?: string;
   memo: string;
   createdAt: string;
 }

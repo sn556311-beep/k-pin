@@ -2,6 +2,21 @@ const MOBILE_USER_AGENT =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1";
 
 const REDIRECT_TIMEOUT_MS = 6000;
+const MAX_REDIRECT_HOPS = 6;
+
+const MAPS_FETCH_HEADERS: Record<string, string> = {
+  "User-Agent": MOBILE_USER_AGENT,
+  Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+  "Accept-Language": "en-US,en;q=0.9,ko;q=0.8",
+};
+
+function normalizeHostname(rawHostname: string): string {
+  return rawHostname
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, "")
+    .replace(/\.$/, "");
+}
 
 /**
  * Extracts a URL from pasted input (supports mobile Google Maps "Share" text
@@ -119,12 +134,70 @@ export function isAllowedGoogleMapsHost(rawHostname: string): boolean {
 }
 
 export function isShortGoogleMapsHost(rawHostname: string): boolean {
-  const hostname = rawHostname.trim().toLowerCase().replace(/\.$/, "");
+  const hostname = normalizeHostname(rawHostname);
   return (
     hostname === "maps.app.goo.gl" ||
     hostname === "goo.gl" ||
     hostname === "g.co"
   );
+}
+
+/**
+ * Host + path level allow-list for user-supplied Google Maps links.
+ * Only actual Google Maps URLs are accepted:
+ *  - maps.app.goo.gl/<short-code>
+ *  - goo.gl/maps/... and g.co/maps/...
+ *  - maps.google.com / maps.google.co.kr (any path on the Maps subdomain)
+ *  - google.com/maps/... and www.google.com/maps/... (Maps path only)
+ */
+export function isAllowedGoogleMapsUrl(url: URL): boolean {
+  const hostname = normalizeHostname(url.hostname);
+  if (!isAllowedGoogleMapsHost(hostname)) return false;
+
+  const path = url.pathname.toLowerCase();
+
+  if (hostname === "maps.app.goo.gl") {
+    return path.length > 1; // must carry a short code
+  }
+
+  if (hostname === "goo.gl" || hostname === "g.co") {
+    return path === "/maps" || path.startsWith("/maps/");
+  }
+
+  if (hostname.startsWith("maps.")) {
+    return path === "" || path === "/" || path.startsWith("/maps");
+  }
+
+  return path.startsWith("/maps");
+}
+
+/**
+ * Validates a single redirect hop before it is followed or parsed.
+ * Blocks non-http(s) schemes, credentials in URL, private/loopback hosts,
+ * consent/bot walls, and any host that is not a Google host.
+ */
+export function isAllowedGoogleMapsHopUrl(url: URL): boolean {
+  if (url.protocol !== "http:" && url.protocol !== "https:") return false;
+  if (url.username || url.password) return false;
+  const hostname = normalizeHostname(url.hostname);
+  if (isBlockedSsrfHost(hostname)) return false;
+  if (isConsentOrBotWallUrl(url)) return false;
+  return isAllowedGoogleMapsHost(hostname);
+}
+
+/**
+ * True when a URL is a full Google Maps page (not a short link, not a Google
+ * redirect wrapper), so it can be parsed immediately without another fetch.
+ */
+export function isLikelyGoogleMapsContentUrl(url: URL): boolean {
+  const hostname = normalizeHostname(url.hostname);
+  if (isShortGoogleMapsHost(hostname)) return false;
+  if (!isAllowedGoogleMapsHost(hostname)) return false;
+
+  const path = url.pathname.toLowerCase();
+  if (path.startsWith("/maps")) return true;
+  if (hostname.startsWith("maps.") && (path === "" || path === "/")) return true;
+  return false;
 }
 
 export type UrlValidationResult =
@@ -181,7 +254,7 @@ export function validateGoogleMapsInputUrl(rawInput: string): UrlValidationResul
     };
   }
 
-  if (!isAllowedGoogleMapsHost(parsed.hostname)) {
+  if (!isAllowedGoogleMapsUrl(parsed)) {
     return {
       ok: false,
       status: 400,
@@ -212,10 +285,14 @@ function isValidLatLng(lat: number, lng: number): boolean {
 }
 
 function looksLikeCoordinateOnly(value: string): boolean {
-  const cleaned = value.trim();
+  const cleaned = value.trim().replace(/^@/, "");
   if (!cleaned) return true;
-  // Decimal pair: "37.5445, 127.0560"
-  if (/^-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?$/.test(cleaned)) {
+  // Decimal pair: "37.5445, 127.0560" or viewport form "37.5445,127.0560,17z"
+  if (
+    /^-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?(?:\s*,\s*-?\d+(?:\.\d+)?z?)?$/.test(
+      cleaned
+    )
+  ) {
     return true;
   }
   // DMS coordinates: 37°32'40.5"N 127°03'21.5"E
@@ -235,13 +312,13 @@ function safeDecodeSegment(segment: string): string {
 }
 
 export function isConsentOrBotWallUrl(url: URL): boolean {
-  const host = url.hostname.toLowerCase();
+  const host = normalizeHostname(url.hostname);
   const path = url.pathname.toLowerCase();
   return (
     host.startsWith("consent.google.") ||
     host.startsWith("accounts.google.") ||
     path.startsWith("/sorry") ||
-    path.includes("/ServiceLogin")
+    path.includes("/servicelogin")
   );
 }
 
@@ -257,6 +334,11 @@ export function parseGoogleMapsUrl(urlString: string): ExtractedMapsData | null 
   }
 
   if (isBlockedSsrfHost(url.hostname) || isConsentOrBotWallUrl(url)) {
+    return null;
+  }
+
+  // Only Google Maps hosts may be parsed (guards embedded `link=` / HTML redirects)
+  if (!isAllowedGoogleMapsHost(url.hostname)) {
     return null;
   }
 
@@ -350,7 +432,11 @@ export function parseGoogleMapsUrl(urlString: string): ExtractedMapsData | null 
   if (!placeName) {
     for (const param of ["q", "query", "destination"]) {
       const rawVal = url.searchParams.get(param)?.trim();
-      if (rawVal && !looksLikeCoordinateOnly(rawVal)) {
+      if (
+        rawVal &&
+        !looksLikeCoordinateOnly(rawVal) &&
+        !/^https?:\/\//i.test(rawVal)
+      ) {
         placeName = rawVal;
         break;
       }
@@ -397,9 +483,31 @@ function extractExpandedMapsUrlFromHtml(html: string): string | null {
   return null;
 }
 
+async function fetchMapsHop(url: URL, timeoutMs: number): Promise<Response | null> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url.href, {
+      method: "GET",
+      redirect: "manual",
+      signal: controller.signal,
+      headers: MAPS_FETCH_HEADERS,
+    });
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
 /**
- * Follows Google Maps redirects with a 6-second AbortController timeout
- * and mobile User-Agent, returning the extracted place name and coordinates.
+ * Follows Google Maps redirects manually (redirect: "manual") with an overall
+ * 6-second timeout and mobile User-Agent. Every hop is re-validated against the
+ * Google Maps host allow-list and the SSRF block-list before it is followed,
+ * and the chain is capped at MAX_REDIRECT_HOPS.
+ *
+ * Returns the place name and coordinates parsed from the final URL (or from an
+ * HTML redirect page served by Firebase Dynamic Links).
  */
 export async function resolveGoogleMapsLink(
   validatedUrl: URL
@@ -410,48 +518,66 @@ export async function resolveGoogleMapsLink(
     ? parseGoogleMapsUrl(validatedUrl.href)
     : null;
 
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), REDIRECT_TIMEOUT_MS);
+  const deadline = Date.now() + REDIRECT_TIMEOUT_MS;
+  let currentUrl = validatedUrl;
 
-  try {
-    const response = await fetch(validatedUrl.href, {
-      method: "GET",
-      redirect: "follow",
-      signal: controller.signal,
-      headers: {
-        "User-Agent": MOBILE_USER_AGENT,
-        Accept:
-          "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Accept-Language": "en-US,en;q=0.9,ko;q=0.8",
-      },
-    });
-
-    const finalUrlString = response.url || validatedUrl.href;
-    let finalUrl: URL;
-    try {
-      finalUrl = new URL(finalUrlString);
-    } catch {
-      return preParsed;
+  for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop += 1) {
+    // A hop that already landed on a full Google Maps page can be parsed without fetching.
+    if (hop > 0 && isLikelyGoogleMapsContentUrl(currentUrl)) {
+      const parsed = parseGoogleMapsUrl(currentUrl.href);
+      if (parsed) return parsed;
     }
 
-    // Defense-in-depth SSRF & consent/bot wall check on final redirected URL
-    if (isBlockedSsrfHost(finalUrl.hostname)) {
-      return null;
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) break;
+
+    const response = await fetchMapsHop(currentUrl, remaining);
+    if (!response) break;
+
+    const location = response.headers.get("location");
+    if (response.status >= 300 && response.status < 400 && location) {
+      try {
+        await response.body?.cancel();
+      } catch {
+        // Ignore body cancel failures
+      }
+
+      let nextUrl: URL;
+      try {
+        nextUrl = new URL(location, currentUrl);
+      } catch {
+        break;
+      }
+
+      // Validate every hop before following it (SSRF + Google-only allow-list + loop cap)
+      if (!isAllowedGoogleMapsHopUrl(nextUrl)) break;
+
+      // Parse only real Google Maps pages; skip Google redirect wrappers like /url?q=
+      if (isLikelyGoogleMapsContentUrl(nextUrl)) {
+        const parsedFromHop = parseGoogleMapsUrl(nextUrl.href);
+        if (parsedFromHop) return parsedFromHop;
+      }
+
+      currentUrl = nextUrl;
+      continue;
     }
 
-    if (isConsentOrBotWallUrl(finalUrl)) {
-      return preParsed;
-    }
+    // Non-redirect response: defense-in-depth checks before parsing this URL
+    if (isBlockedSsrfHost(currentUrl.hostname)) return null;
+    if (isConsentOrBotWallUrl(currentUrl)) return preParsed;
 
-    const parsedFromFinalUrl = parseGoogleMapsUrl(finalUrl.href);
-    if (parsedFromFinalUrl) {
-      return parsedFromFinalUrl;
-    }
+    const parsedFromCurrent = parseGoogleMapsUrl(currentUrl.href);
+    if (parsedFromCurrent) return parsedFromCurrent;
 
     // Some Firebase Dynamic Links (`maps.app.goo.gl`) serve an HTML redirect page on mobile UA
     const contentType = response.headers.get("content-type") || "";
     if (response.ok && contentType.includes("text/html")) {
-      const bodyText = (await response.text()).slice(0, 65536);
+      let bodyText = "";
+      try {
+        bodyText = (await response.text()).slice(0, 65536);
+      } catch {
+        bodyText = "";
+      }
 
       // Detect CAPTCHA / consent interstitials in HTML
       if (
@@ -463,17 +589,20 @@ export async function resolveGoogleMapsLink(
 
       const embeddedUrl = extractExpandedMapsUrlFromHtml(bodyText);
       if (embeddedUrl) {
-        const parsedFromHtml = parseGoogleMapsUrl(embeddedUrl);
-        if (parsedFromHtml) {
-          return parsedFromHtml;
+        try {
+          const embedded = new URL(embeddedUrl);
+          if (isAllowedGoogleMapsHopUrl(embedded)) {
+            const parsedFromHtml = parseGoogleMapsUrl(embedded.href);
+            if (parsedFromHtml) return parsedFromHtml;
+          }
+        } catch {
+          // Ignore malformed embedded URLs
         }
       }
     }
 
-    return preParsed;
-  } catch {
-    return preParsed;
-  } finally {
-    clearTimeout(timeoutId);
+    break;
   }
+
+  return preParsed;
 }
